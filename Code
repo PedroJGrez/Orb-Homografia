@@ -1,0 +1,62 @@
+using System;
+using System.Linq;
+using OpenCvSharp;
+
+class Program
+{
+    static void Main()
+    {
+        // Coloque os caminhos corretos dos seus arquivos aqui
+        string imagePath1 = @"C:\Users\UCL\source\repos\ConsoleApp2\ConsoleApp2\IMAGENS\TESTE.jpg";
+        string imagePath2 = @"C:\Users\UCL\source\repos\ConsoleApp2\ConsoleApp2\IMAGENS\CPF_BASE.jpg";
+
+        Mat img1 = Cv2.ImRead(imagePath1, ImreadModes.Color);
+        Mat img2 = Cv2.ImRead(imagePath2, ImreadModes.Color);
+
+        var orb = ORB.Create(1000);
+
+       
+        KeyPoint[] kp1, kp2;
+        Mat des1 = new Mat(), des2 = new Mat();
+        orb.DetectAndCompute(img1, null, out kp1, des1);
+        orb.DetectAndCompute(img2, null, out kp2, des2);
+
+        // Matcher - Brute Force Hamming
+        var bf = new BFMatcher(NormTypes.Hamming, crossCheck: true);
+        var matches = bf.Match(des1, des2);
+
+        // Filtra pelos melhores matches
+        var minDist = matches.Min(m => m.Distance);
+        var goodMatches = matches.Where(m => m.Distance < Math.Max(2 * minDist, 30)).ToList();
+
+        Console.WriteLine($"Total de semelhanças encontradas: {matches.Count()}");
+        Console.WriteLine($"Boas semelhanças (q foram usadas): {goodMatches.Count}");
+
+        if (goodMatches.Count >= 4) 
+        {
+            
+            Point2f[] srcPts = goodMatches.Select(m => kp1[m.QueryIdx].Pt).ToArray();
+            Point2f[] dstPts = goodMatches.Select(m => kp2[m.TrainIdx].Pt).ToArray();
+
+            
+            var srcInput = InputArray.Create(srcPts);
+            var dstInput = InputArray.Create(dstPts);
+
+            // Calcula matriz de homografia
+            Mat mask = new Mat();
+            Mat homo = Cv2.FindHomography(srcInput, dstInput, HomographyMethods.Ransac, 3, mask);
+
+            // Percentual de inliers (matches que respeitam a homografia)
+            int inliers = mask.CountNonZero();
+            double percentInliers = (double)inliers / goodMatches.Count * 100.0;
+
+            Console.WriteLine($"Porcentagem de matches válidas pela homografia: {percentInliers:F2}%");
+        }
+        else
+        {
+            Console.WriteLine("Poucos matches para estimativa de homografia!");
+        }
+    }
+}
+
+
